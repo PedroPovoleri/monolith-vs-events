@@ -2,10 +2,21 @@ openapi: 3.0.3
 info:
   title: Event Ticket Reservation API
   version: 1.0.0
+  description: |
+    Shared synchronous API contract for both implementations. Reservation creation
+    returns only after inventory has been atomically reserved. See ADR-001 for the
+    comparison rationale.
+
+    Both implementations use RESERVATION_TTL_SECONDS (default 300, minimum 1)
+    to control reservation expiry. Test fixtures and their capacities are defined
+    in test-fixtures.yaml. Payment simulation is controlled per request using
+    latencyMs and simulateFailure; failures are deterministic, not probabilistic.
 paths:
   /reservations:
     post:
       summary: Reserve tickets for an event session
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -14,24 +25,71 @@ paths:
               $ref: '#/components/schemas/ReservationRequest'
       responses:
         '201':
-          description: Reservation created
+          description: Reservation created, or original result replayed for the same idempotency key and request
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Reservation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: Insufficient inventory or reservation conflict
+          description: Insufficient inventory or idempotency key reused with a different request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /reservations/{reservationId}:
+    get:
+      summary: Get the current state of a reservation
+      parameters:
+        - $ref: '#/components/parameters/ReservationId'
+      responses:
+        '200':
+          description: Current reservation state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /events/{eventId}/sessions/{date}/availability:
+    get:
+      summary: Get ticket counts for an event session
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: date
+          in: path
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Session capacity and current inventory counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /reservations/{reservationId}/payments:
     post:
       summary: Simulate payment for a reservation
       parameters:
-        - name: reservationId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+        - $ref: '#/components/parameters/ReservationId'
         - name: latencyMs
           in: query
           required: false
@@ -40,10 +98,10 @@ paths:
             type: integer
             minimum: 0
             default: 0
-        - name: failure
+        - name: simulateFailure
           in: query
           required: false
-          description: Whether to simulate a payment failure
+          description: Deterministically simulate a failed payment; the reservation remains reserved until expiry
           schema:
             type: boolean
             default: false
@@ -55,16 +113,65 @@ paths:
               $ref: '#/components/schemas/PaymentRequest'
       responses:
         '200':
-          description: Payment successful and reservation confirmed
+          description: Payment succeeded, or the original successful result replayed for the same paymentRequestId and input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '402':
-          description: Simulated payment failure
+          description: Simulated payment failure; reservation remains reserved. An identical retry with the same paymentRequestId replays this response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: Reservation expired or already processed
+          description: Reservation expired, already confirmed by another payment request, or payment request ID reused with different input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
 components:
+  parameters:
+    ReservationId:
+      name: reservationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated key; reuse only to retry the identical reservation request
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+
+  responses:
+    BadRequest:
+      description: Malformed request, invalid field, or invalid path parameter
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Event session or reservation does not exist
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
   schemas:
     ReservationRequest:
       type: object
+      additionalProperties: false
       required:
         - eventId
         - date
@@ -72,6 +179,7 @@ components:
       properties:
         eventId:
           type: string
+          minLength: 1
         date:
           type: string
           format: date
@@ -100,10 +208,12 @@ components:
           format: date
         quantity:
           type: integer
+          minimum: 1
         ticketNumbers:
           type: array
           items:
             type: integer
+            minimum: 1
         expiresAt:
           type: string
           format: date-time
@@ -114,11 +224,60 @@ components:
             - confirmed
             - expired
 
+    Availability:
+      type: object
+      required:
+        - eventId
+        - date
+        - capacity
+        - sold
+        - reserved
+        - available
+      properties:
+        eventId:
+          type: string
+        date:
+          type: string
+          format: date
+        capacity:
+          type: integer
+          minimum: 0
+        sold:
+          type: integer
+          minimum: 0
+        reserved:
+          type: integer
+          minimum: 0
+        available:
+          type: integer
+          minimum: 0
+
     PaymentRequest:
       type: object
+      additionalProperties: false
       required:
         - paymentRequestId
       properties:
         paymentRequestId:
           type: string
-          format: uuid
+          minLength: 1
+          maxLength: 255
+
+    Error:
+      type: object
+      required:
+        - reason
+        - message
+      properties:
+        reason:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - NOT_FOUND
+            - INSUFFICIENT_INVENTORY
+            - IDEMPOTENCY_KEY_REUSED
+            - PAYMENT_FAILED
+            - RESERVATION_EXPIRED
+            - ALREADY_CONFIRMED
+        message:
+          type: string

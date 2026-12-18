@@ -26,12 +26,28 @@ If the reservation is not paid before it expires, the reservation becomes expire
 - **Ticket numbering:** Ticket numbers are assigned by the system, not selected by the customer.
 - **Atomic purchase:** An order for multiple tickets is either fulfilled completely or rejected completely.
 - **Availability:** Both sold and reserved tickets count against event capacity.
-- **Payment:** Payment is simulated. Its latency and failure behavior are configurable for testing.
+- **Payment:** Payment is simulated. Each payment request can specify a response latency and deterministic success or failure; the simulation does not use a probabilistic failure rate.
+- **Reservation idempotency:** `POST /reservations` requires an `Idempotency-Key`. Repeating the same key with the same payload replays the original HTTP response. Reusing the key with a different payload returns `409 IDEMPOTENCY_KEY_REUSED`.
+- **Payment idempotency:** Repeating a payment with the same `paymentRequestId` replays the original HTTP response. A different payment request ID for an already confirmed reservation returns `409 ALREADY_CONFIRMED`.
+- **Payment request identity:** A `paymentRequestId` is bound to the reservation and simulation parameters on its first use. Reusing it with different input returns `409 IDEMPOTENCY_KEY_REUSED`; retrying an identical failed payment replays its original `402`.
+- **Failed payment:** A simulated `402 PAYMENT_FAILED` leaves the reservation in `reserved` state. The customer may retry with a new payment request ID before expiry.
+- **Expired payment:** A payment attempt against an expired reservation returns `409 RESERVATION_EXPIRED` and never confirms the reservation.
+- **API consistency:** Both implementations expose the same synchronous contract. Reservation creation returns `201` only after inventory has been reserved; see [ADR-001](decisions/ADR-001-synchronous-api-contract.md).
 
 ## Simulated Payment
 
 The payment component is a testable simulation, not a real payment provider. Configuration must support:
 
-- A configurable response latency.
-- A configurable failure mode or failure rate.
+- A configurable response latency per request (`latencyMs`).
+- A deterministic failure switch per request (`simulateFailure`); no failure-rate setting is part of the shared contract.
 - Idempotent payment requests, so repeating the same request does not charge or confirm an order twice.
+
+## Reservation Expiration
+
+Both implementations must use the same `RESERVATION_TTL_SECONDS` environment variable. Its default is `300` seconds, and its minimum accepted value is `1` second. Tests may set a short TTL (for example, `2` seconds) and use the returned `expiresAt` timestamp and reservation status endpoint to verify expiration without waiting several minutes. Invalid values must prevent the service from starting rather than silently falling back.
+
+## Seeded Test Data
+
+There is no event-management or capacity-creation API in the shared contract. Both implementations load the same deterministic test sessions on startup, as defined in [test-fixtures.yaml](test-fixtures.yaml). Fixture event IDs, dates, and capacities are part of the contract and must be identical across implementations. Each scenario uses its own session to avoid state changes from one scenario affecting another.
+
+The API exposes reservation state and session availability so the test suite can verify outcomes directly. Availability counts must satisfy `capacity = sold + reserved + available`.
