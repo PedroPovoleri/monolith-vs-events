@@ -1,4 +1,4 @@
-# ADR-001: Synchronous Reservation API Contract
+# ADR-shared-001: Synchronous Reservation API Contract
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
@@ -17,6 +17,7 @@ Reservation and availability reads use the same endpoints and response schemas i
 
 - `POST /reservations` returns `201` with the `Reservation` body after atomic reservation. An identical retry with the same `Idempotency-Key` replays the original status and body. Invalid input returns `400`, an unknown event session returns `404`, and insufficient inventory or reuse of the key with a different payload returns `409` with an `Error` body.
 - `POST /reservations/{reservationId}/payments` returns `200` with the confirmed `Reservation` body on success. A simulated failure returns `402` with an `Error` body and leaves the reservation `reserved`. An identical retry with the same `paymentRequestId` and input replays the original status and body. Invalid input returns `400`, an unknown reservation returns `404`, and an expired reservation, a different payment request for an already confirmed reservation, or reuse of a payment request ID with different input returns `409` with an `Error` body.
+- A synchronous command that does not return an outcome within the shared response timeout returns `504` with an `Error` body. The outcome may still be committed; clients must retry with the same idempotency identity and identical input. See [ADR-shared-002](ADR-shared-002-command-timeout-and-idempotent-retry.md).
 - `GET /reservations/{reservationId}` and the session availability endpoint return `200` with their respective resource bodies, `400` for invalid input, and `404` when the requested resource does not exist.
 
 The normative schemas and error reason values are defined in `shared-spec/openapi.yaml`.

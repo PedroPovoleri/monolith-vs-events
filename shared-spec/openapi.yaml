@@ -4,13 +4,16 @@ info:
   version: 1.0.0
   description: |
     Shared synchronous API contract for both implementations. Reservation creation
-    returns only after inventory has been atomically reserved. See ADR-001 for the
-    comparison rationale.
+    returns only after inventory has been atomically reserved. See
+    docs/adr/ADR-shared-001-synchronous-api-contract.md for the comparison rationale.
 
     Both implementations use RESERVATION_TTL_SECONDS (default 300, minimum 1)
-    to control reservation expiry. Test fixtures and their capacities are defined
-    in test-fixtures.yaml. Payment simulation is controlled per request using
-    latencyMs and simulateFailure; failures are deterministic, not probabilistic.
+    to control reservation expiry and API_COMMAND_TIMEOUT_MS (default 5000,
+    minimum 1) to bound synchronous command waits. A command timeout returns 504
+    COMMAND_OUTCOME_UNKNOWN; retry with the same idempotency identity and input.
+    Test fixtures and their capacities are defined in test-fixtures.yaml.
+    Payment simulation is controlled per request using latencyMs and
+    simulateFailure; failures are deterministic, not probabilistic.
 paths:
   /reservations:
     post:
@@ -36,6 +39,12 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: Insufficient inventory or idempotency key reused with a different request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: The command outcome was not available before the response timeout; it may still complete, so retry with the same Idempotency-Key and identical request
           content:
             application/json:
               schema:
@@ -134,6 +143,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '504':
+          description: The payment outcome was not available before the response timeout; it may still complete, so retry with the same paymentRequestId and identical input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
 components:
   parameters:
@@ -148,7 +163,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Client-generated key; reuse only to retry the identical reservation request
+      description: Client-generated key; reuse only to retry the identical reservation request. The key is scoped to the reservation operation and retained with its reservation record.
       schema:
         type: string
         minLength: 1
@@ -262,6 +277,7 @@ components:
           type: string
           minLength: 1
           maxLength: 255
+          description: Idempotency identity scoped to this reservation; it is bound to the request body and simulation parameters.
 
     Error:
       type: object
@@ -279,5 +295,6 @@ components:
             - PAYMENT_FAILED
             - RESERVATION_EXPIRED
             - ALREADY_CONFIRMED
+            - COMMAND_OUTCOME_UNKNOWN
         message:
           type: string

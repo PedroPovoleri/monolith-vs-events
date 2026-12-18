@@ -20,3 +20,5 @@ sessions:
     capacity: 10
   - eventId: expiration
     capacity: 1
+  - eventId: payment-timeout
+    capacity: 1

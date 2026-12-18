@@ -53,6 +53,17 @@ All scenarios use the seeded sessions in [test-fixtures.yaml](test-fixtures.yaml
 - **When** another payment request ID is used for that confirmed reservation
 - **Then** the service returns `409 ALREADY_CONFIRMED`.
 
+## Payment Command Timeout and Retry
+
+- **Given** `API_COMMAND_TIMEOUT_MS` is set to `50` before starting the service
+- **And** a customer has a reservation in the `payment-timeout` session
+- **When** payment is submitted with `latencyMs=100`, `simulateFailure=false`, and a unique `paymentRequestId`
+- **Then** the request returns `504 COMMAND_OUTCOME_UNKNOWN`
+- **And** the payment command may still complete after the HTTP response
+- **When** the reservation becomes `confirmed` and the identical payment request is retried
+- **Then** the service returns `200` with the original confirmed reservation
+- **And** the tickets are counted as sold exactly once.
+
 ## Payment After Expiration
 
 - **Given** a reservation in the `payment-expired` session has expired
