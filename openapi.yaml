@@ -1,0 +1,124 @@
+openapi: 3.0.3
+info:
+  title: Event Ticket Reservation API
+  version: 1.0.0
+paths:
+  /reservations:
+    post:
+      summary: Reserve tickets for an event session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationRequest'
+      responses:
+        '201':
+          description: Reservation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+        '409':
+          description: Insufficient inventory or reservation conflict
+
+  /reservations/{reservationId}/payments:
+    post:
+      summary: Simulate payment for a reservation
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: latencyMs
+          in: query
+          required: false
+          description: Simulated payment response delay in milliseconds
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: failure
+          in: query
+          required: false
+          description: Whether to simulate a payment failure
+          schema:
+            type: boolean
+            default: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+      responses:
+        '200':
+          description: Payment successful and reservation confirmed
+        '402':
+          description: Simulated payment failure
+        '409':
+          description: Reservation expired or already processed
+
+components:
+  schemas:
+    ReservationRequest:
+      type: object
+      required:
+        - eventId
+        - date
+        - quantity
+      properties:
+        eventId:
+          type: string
+        date:
+          type: string
+          format: date
+        quantity:
+          type: integer
+          minimum: 1
+
+    Reservation:
+      type: object
+      required:
+        - reservationId
+        - eventId
+        - date
+        - quantity
+        - ticketNumbers
+        - expiresAt
+        - status
+      properties:
+        reservationId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+        date:
+          type: string
+          format: date
+        quantity:
+          type: integer
+        ticketNumbers:
+          type: array
+          items:
+            type: integer
+        expiresAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - reserved
+            - confirmed
+            - expired
+
+    PaymentRequest:
+      type: object
+      required:
+        - paymentRequestId
+      properties:
+        paymentRequestId:
+          type: string
+          format: uuid
