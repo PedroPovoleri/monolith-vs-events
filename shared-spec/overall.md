@@ -32,7 +32,7 @@ If the reservation is not paid before it expires, the reservation becomes expire
 - **Payment request identity:** A `paymentRequestId` is bound to the reservation and simulation parameters on its first use. Reusing it with different input returns `409 IDEMPOTENCY_KEY_REUSED`; retrying an identical failed payment replays its original `402`.
 - **Failed payment:** A simulated `402 PAYMENT_FAILED` leaves the reservation in `reserved` state. The customer may retry with a new payment request ID before expiry.
 - **Expired payment:** A payment attempt against an expired reservation returns `409 RESERVATION_EXPIRED` and never confirms the reservation.
-- **API consistency:** Both implementations expose the same synchronous contract. Reservation creation returns `201` only after inventory has been reserved; see [ADR-001](decisions/ADR-001-synchronous-api-contract.md).
+- **API consistency:** Both implementations expose the same synchronous contract. Reservation creation returns `201` only after inventory has been reserved; see [ADR-001](../docs/adr/ADR-001-synchronous-api-contract.md).
 
 ## Simulated Payment
 

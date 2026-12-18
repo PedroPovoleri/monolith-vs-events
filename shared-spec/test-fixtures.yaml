@@ -1,0 +1,22 @@
+date: '2099-12-31'
+sessions:
+  - eventId: reservation-success
+    capacity: 5
+  - eventId: insufficient-inventory
+    capacity: 2
+  - eventId: atomicity
+    capacity: 2
+  - eventId: reservation-idempotency
+    capacity: 2
+  - eventId: payment-failure
+    capacity: 1
+  - eventId: payment-retry
+    capacity: 1
+  - eventId: payment-expired
+    capacity: 1
+  - eventId: last-ticket
+    capacity: 1
+  - eventId: concurrency-1000-for-10
+    capacity: 10
+  - eventId: expiration
+    capacity: 1

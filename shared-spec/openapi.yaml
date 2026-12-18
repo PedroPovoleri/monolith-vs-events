@@ -25,7 +25,7 @@ paths:
               $ref: '#/components/schemas/ReservationRequest'
       responses:
         '201':
-          description: Reservation created, or original result replayed for the same idempotency key and request
+          description: Reservation and ticket numbers returned after inventory is atomically reserved; an identical retry replays the original 201 response and body
           content:
             application/json:
               schema:
@@ -113,7 +113,7 @@ paths:
               $ref: '#/components/schemas/PaymentRequest'
       responses:
         '200':
-          description: Payment succeeded, or the original successful result replayed for the same paymentRequestId and input
+          description: Payment succeeded and the reservation is confirmed; an identical retry replays the original 200 response and confirmed reservation body
           content:
             application/json:
               schema:
@@ -121,7 +121,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '402':
-          description: Simulated payment failure; reservation remains reserved. An identical retry with the same paymentRequestId replays this response.
+          description: Simulated payment failure; reservation remains reserved. An identical retry with the same paymentRequestId and input replays the original 402 response and body.
           content:
             application/json:
               schema:
