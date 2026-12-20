@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="event-driven/event-driven/event-driven.csproj" Id="e2a640cf-95df-48aa-a40c-9b45a4a3958f" />
   <Project Path="monolith/monolith.csproj" />
   <Project Path="monolith/tests/Monolith.Tests/Monolith.Tests.csproj" />
 </Solution>
