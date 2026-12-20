@@ -1,5 +1,4 @@
 <Solution>
-  <Project Path="api/api.csproj" />
   <Project Path="monolith/monolith.csproj" />
   <Project Path="monolith/tests/Monolith.Tests/Monolith.Tests.csproj" />
 </Solution>

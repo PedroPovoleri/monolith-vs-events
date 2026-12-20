@@ -1,0 +1,32 @@
+@baseUrl = http://localhost:54764
+@fixtureDate = 2099-12-31
+@reservationId = 5485c8b8-f7f7-4a11-9828-903bfcb2bdf7
+
+### Generated OpenAPI document
+GET {{baseUrl}}/openapi/v1.json
+Accept: application/json
+
+### Get session availability
+GET {{baseUrl}}/events/reservation-success/sessions/{{fixtureDate}}/availability
+
+### Create a reservation
+POST {{baseUrl}}/reservations
+Idempotency-Key: reservation-example-001
+Content-Type: application/json
+
+{
+  "eventId": "reservation-success",
+  "date": "{{fixtureDate}}",
+  "quantity": 2
+}
+
+### Get a reservation
+GET {{baseUrl}}/reservations/{{reservationId}}
+
+### Pay a reservation
+POST {{baseUrl}}/reservations/{{reservationId}}/payments?latencyMs=0&simulateFailure=false
+Content-Type: application/json
+
+{
+  "paymentRequestId": "payment-example-001"
+}

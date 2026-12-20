@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Monolith;
 using Xunit;
 
@@ -10,6 +11,23 @@ namespace Monolith.Tests;
 public sealed class ApiContractTests
 {
     private const string FixtureDate = "2099-12-31";
+
+    [Fact]
+    public async Task GeneratedOpenApiDocumentDescribesRoutesAndYamlIsNotServed()
+    {
+        await using var api = await MonolithApi.StartAsync();
+
+        using var openApiResponse = await api.Client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, openApiResponse.StatusCode);
+        using var document = JsonDocument.Parse(await openApiResponse.Content.ReadAsStringAsync());
+        var paths = document.RootElement.GetProperty("paths");
+        Assert.True(paths.TryGetProperty("/reservations", out _));
+        Assert.True(paths.TryGetProperty("/reservations/{reservationId}/payments", out _));
+        Assert.True(paths.TryGetProperty("/events/{eventId}/sessions/{date}/availability", out _));
+
+        using var yamlResponse = await api.Client.GetAsync("/openapi.yaml");
+        Assert.Equal(HttpStatusCode.NotFound, yamlResponse.StatusCode);
+    }
 
     [Fact]
     public async Task SharedFixturesAreLoadedWithCanonicalCapacities()
@@ -545,7 +563,7 @@ public sealed class ApiContractTests
 
                 try
                 {
-                    using var response = await client.GetAsync("/openapi.yaml");
+                    using var response = await client.GetAsync("/openapi/v1.json");
                     if (response.StatusCode == HttpStatusCode.OK)
                     {
                         return new MonolithApi(process, client, databasePath, deleteDatabaseOnDispose);

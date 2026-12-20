@@ -3,20 +3,22 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Monolith;
+using Monolith.Application;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
-namespace TicketingApi;
+namespace Monolith.Infrastructure;
 
-public sealed class TicketingStore
+public sealed class SqliteTicketingStorage : ITicketingStorage
 {
     private readonly TicketingOptions _options;
-    private readonly ILogger<TicketingStore> _logger;
+    private readonly ILogger<SqliteTicketingStorage> _logger;
     private readonly string _connectionString;
     private readonly SemaphoreSlim _databaseGate = new(1, 1);
     private readonly Dictionary<PaymentKey, PendingPayment> _pendingPayments = [];
 
-    public TicketingStore(TicketingOptions options, ILogger<TicketingStore> logger)
+    public SqliteTicketingStorage(TicketingOptions options, ILogger<SqliteTicketingStorage> logger)
     {
         _options = options;
         _logger = logger;
@@ -129,7 +131,26 @@ public sealed class TicketingStore
         await ResumePendingPaymentsAsync();
     }
 
-    public async Task<ApiResult> ReserveAsync(string idempotencyKey, ReservationRequest request)
+    public Task<TicketingOutcome<ReservationResponse>> ReserveAsync(
+        string idempotencyKey,
+        ReservationRequest request) =>
+        ConvertOutcome<ReservationResponse>(ReserveCoreAsync(idempotencyKey, request));
+
+    public Task<TicketingOutcome<ReservationResponse>> GetReservationAsync(Guid reservationId) =>
+        ConvertOutcome<ReservationResponse>(GetReservationCoreAsync(reservationId));
+
+    public Task<TicketingOutcome<AvailabilityResponse>> GetAvailabilityAsync(string eventId, DateOnly date) =>
+        ConvertOutcome<AvailabilityResponse>(GetAvailabilityCoreAsync(eventId, date));
+
+    public Task<TicketingOutcome<ReservationResponse>> PayAsync(
+        Guid reservationId,
+        string paymentRequestId,
+        int latencyMs,
+        bool simulateFailure) =>
+        ConvertOutcome<ReservationResponse>(
+            PayCoreAsync(reservationId, paymentRequestId, latencyMs, simulateFailure));
+
+    private async Task<ApiResult> ReserveCoreAsync(string idempotencyKey, ReservationRequest request)
     {
         await _databaseGate.WaitAsync();
         try
@@ -256,7 +277,7 @@ public sealed class TicketingStore
         }
     }
 
-    public async Task<ApiResult> GetReservationAsync(Guid reservationId)
+    private async Task<ApiResult> GetReservationCoreAsync(Guid reservationId)
     {
         await _databaseGate.WaitAsync();
         try
@@ -281,7 +302,7 @@ public sealed class TicketingStore
         }
     }
 
-    public async Task<ApiResult> GetAvailabilityAsync(string eventId, DateOnly date)
+    private async Task<ApiResult> GetAvailabilityCoreAsync(string eventId, DateOnly date)
     {
         await _databaseGate.WaitAsync();
         try
@@ -317,7 +338,7 @@ public sealed class TicketingStore
         }
     }
 
-    public async Task<ApiResult> PayAsync(
+    private async Task<ApiResult> PayCoreAsync(
         Guid reservationId,
         string paymentRequestId,
         int latencyMs,
@@ -927,6 +948,23 @@ public sealed class TicketingStore
     {
         using var document = JsonDocument.Parse(body);
         return new ApiResult(status, document.RootElement.Clone());
+    }
+
+    private static async Task<TicketingOutcome<T>> ConvertOutcome<T>(Task<ApiResult> operation)
+        where T : class
+    {
+        var result = await operation;
+        var body = JsonSerializer.SerializeToElement(result.Body, TicketingJson.Options);
+        if (result.StatusCode is StatusCodes.Status200OK or StatusCodes.Status201Created)
+        {
+            var value = body.Deserialize<T>(TicketingJson.Options)
+                ?? throw new InvalidDataException("A successful SQLite operation returned an invalid response body.");
+            return TicketingOutcome<T>.Success(value);
+        }
+
+        var error = body.Deserialize<ApiError>(TicketingJson.Options)
+            ?? throw new InvalidDataException("A failed SQLite operation returned an invalid error body.");
+        return TicketingOutcome<T>.Failed(error.Reason, error.Message);
     }
 
     private static string Hash(string value) =>

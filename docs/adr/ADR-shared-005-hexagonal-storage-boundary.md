@@ -29,6 +29,11 @@ and the retry semantics in
     event-store, and projection technology details.
   - The composition root wires application services to the implementation's
     adapters through dependency injection.
+- Keep each implementation self-contained: application ports and services are
+  implementation-local and do not require a shared project or shared concrete
+  persistence dependency. The monolith keeps these layers in its own project;
+  a future event-driven implementation will define its own event-stream port
+  and adapter.
 - Keep ports focused on ticketing capabilities and consistency guarantees,
   such as reserving inventory atomically, recording payment outcomes
   idempotently, reading reservation state, and reading availability. Do not

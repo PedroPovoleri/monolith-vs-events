@@ -1,9 +1,12 @@
 # Monolith Reservation API
 
-This standalone ASP.NET Core service implements the shared contract in
-`shared-spec/openapi.yaml`. It uses SQLite as its authoritative store for event
-sessions, inventory, reservations, and durable idempotency records. The test
-fixtures are loaded from `shared-spec/test-fixtures.yaml` at startup.
+This standalone ASP.NET Core service implements the ticket reservation API
+using SQLite as its authoritative store for event sessions, inventory,
+reservations, and durable idempotency records. The API contract in
+`shared-spec/openapi.yaml` is retained as a test/documentation artifact and is
+not served by the application. Runtime OpenAPI JSON is generated from the
+Minimal API endpoints. Fixtures are loaded from
+`shared-spec/test-fixtures.yaml` at startup.
 
 ## Run locally
 
@@ -14,10 +17,18 @@ $env:DATABASE_PATH = "$env:TEMP\monolith.db"
 dotnet run --project monolith\monolith.csproj
 ```
 
-The service listens on `http://localhost:5004`. The shared OpenAPI YAML is
-available at `/openapi.yaml`. Use a new `DATABASE_PATH` for clean fixture state;
-existing database files retain reservations and idempotency records across
-restarts.
+The included `monolith` launch profile listens on `http://localhost:54764`.
+The generated OpenAPI document is available at `/openapi/v1.json`. Use a new
+`DATABASE_PATH` for clean fixture state; existing database files retain
+reservations and idempotency records across restarts.
+
+## Architecture
+
+The Minimal API endpoints call `ITicketingService`, which depends on the
+monolith-local `ITicketingStorage` port. `SqliteTicketingStorage` implements
+that port and persists session inventory, reservations, payment outcomes, and
+idempotency records in SQLite. Application, API, and SQLite adapter code live
+in this single project; it has no dependency on a separate shared project.
 
 ## Tests
 

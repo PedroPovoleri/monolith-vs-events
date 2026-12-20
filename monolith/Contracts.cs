@@ -26,12 +26,6 @@ public sealed record AvailabilityResponse(
 
 public sealed record ApiError(string Reason, string Message);
 
-public sealed record ApiResult(int StatusCode, object Body)
-{
-    public static ApiResult Error(int statusCode, string reason, string message) =>
-        new(statusCode, new ApiError(reason, message));
-}
-
 public sealed class FixtureManifest
 {
     public string Date { get; set; } = string.Empty;
